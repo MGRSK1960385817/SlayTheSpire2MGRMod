@@ -8,6 +8,7 @@
 修改卡牌特效后应同步更新本文档。实现细节主要位于：
 
 - `Scripts/Mechanics/MgrAttackVfx.cs`：原版特效实例化、着色、缩放与短前摇。
+- `Scripts/Mechanics/MgrAttackNoteVfx.cs`：攻击音符的弹道与落点冲击。
 - `Scripts/Mechanics/MgrSignatureVfx.cs`：卡牌专属特效，包括白虎野之女的逐段萤火命中。
 - `Scripts/Mechanics/MgrGunshotVfx.cs`：代码绘制的枪口闪光、弹道和命中闪光。
 - `Scripts/Mechanics/MgrFishVfx.cs`：使用 `images/vfx/fish.png` 制作的金枪鱼冲锋虚影与彩色拖影。
@@ -32,6 +33,7 @@
 | 音符排位置、尺寸、间距 | `Notes.RackOffset`、`ArtworkFillRatio`、`DesiredSlotSpacing`、`MaximumRackWidth` |
 | 音符数值位置与发光 | `Notes.AmountLabelPosition`、`AmountLabelSize`、`ArtworkGlowRadiusRatio`、`ArtworkGlowStrength` |
 | 音符生成与和弦速度 | `FirstNoteEntranceSeconds`、`MinimumNoteEntranceSeconds`、`FirstChordHoldSeconds`、`MinimumChordHoldSeconds` |
+| 攻击音符弹道时长、冲击时长、颜色及大小上限 | `AttackNoteVfx` 参数组 |
 | 演奏线谱位置与宽度 | `Performances.RackOffset`、`StaffOffset`、`StaffWidth`、`StaffLineAlpha` |
 | 演奏牌位置、大小与间距 | `CardOffsetY`、`MiniatureScale`、`UnfilledCardSpacing`、`FilledRack*Width` |
 | 演奏次数标记 | `RemainingCounterSize`、`RemainingCounterTopGap`、`RemainingCounterFontSize`、`RemainingCounterColor` |
@@ -135,6 +137,16 @@
 | 牌加入手牌 | 参考《刀刃之舞》《如此甚好》的快速生成动画 | 不使用慢速抽牌动画冒充生成 |
 | 牌加入弃牌堆 | 参考机器人的 `Gunk Up` | 应让玩家看清生成了哪张牌 |
 | 选择/转化手牌 | 原版选择界面与卡牌移动动画 | 粒子层不得盖住选择界面 |
+
+### 2.6 攻击音符命中
+
+`MgrNoteEffects.Trigger` 在为攻击音符选定敌人后启动视觉。参考暗黑充能球的垂线偏移，每发从角色附近出发，独立随机上弧或下弧、弧高和峰值位置，再回到选定敌人的原版特效锚点。亮红尖刃沿轨迹切线转动，红色细尾向末端渐细，落点扩开两段红弧和尖形碎光。视觉随机使用 `Random.Shared`。
+
+普通弹道约 0.085 秒，落点约 0.11 秒；高频和弦及包含万象音符的和弦使用约 0.045 秒弹道、0.08 秒落点与较少碎光。应用多人倍率后，普通与快速弹道分别以 0.045 秒及 0.03 秒为下限，落点以 0.06 秒为下限。弹头、拖尾和落点共用尺寸倍率。基础尺寸为初始值的 1.16 倍，强音额外增长采用 `0.55 × 强音 / (强音 + 5)`，负强音按零处理。普通式样的尺寸随强音递减增长，最高约为初始值的 1.80 倍。联机分享与万象复制共用该入口。
+
+特效在原版 `CombatVfxContainer` 内绘制，位于中央出牌卡下方。飞行与伤害等待共用节点的动画进度。抵达时结束弹道并安排落点绘制，绘制更新后继续原版伤害命令，由其负责扣血、伤害数字或格挡反馈。落点碎光自行淡出。角色节点缺失时由目标附近飞入；特效容器或目标节点缺失、游戏使用瞬时模式时即时进入伤害流程。
+
+攻击音符命中沿用原版的敌人撞击声、受击声和格挡撞击声。仅在该次伤害调用期间，将相应事件在原版音频管理器中的音量乘以 0.75，继续使用原事件、强度参数与音量滑条。
 
 ## 三、当前 MGR 攻击牌特效登记
 

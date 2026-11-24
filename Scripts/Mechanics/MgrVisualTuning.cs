@@ -342,6 +342,26 @@ public static class MgrVisualTuning
         public const int ZIndex = 175;
     }
 
+    public static class AttackNoteVfx
+    {
+        public const float FlightSeconds = 0.085f;
+        public const float FastFlightSeconds = 0.045f;
+        public const float MinimumFlightSeconds = 0.045f;
+        public const float MinimumFastFlightSeconds = 0.03f;
+        public const float ImpactSeconds = 0.11f;
+        public const float FastImpactSeconds = 0.08f;
+        public const float MinimumImpactSeconds = 0.06f;
+        public const float SourceRise = 38f;
+        public const float MinimumArcHeight = 65f;
+        public const float MaximumArcHeight = 155f;
+        public const float BaseSize = 1.16f;
+        public const float MaximumForteSizeGrowth = 0.55f;
+        public const float ForteHalfGrowth = 5f;
+        public static readonly Color GlowColor = new("b81932");
+        public static readonly Color EdgeColor = new("ff3244");
+        public static readonly Color CoreColor = new("ff8f82");
+    }
+
     public static class StarryNoteVfx
     {
         // Number of falling stars scattered across the upper combat field for

@@ -370,7 +370,7 @@
       "status": 1,
       "type": "Skill",
       "rarity": "Common",
-      "summary": "0费白卡技能，消耗；本回合获得1点强音，升级后增加至2点。"
+      "summary": "0费白卡技能，保留、消耗；本回合获得1点强音，升级后增加至2点。"
     },
     {
       "codeName": "MeteorShower",

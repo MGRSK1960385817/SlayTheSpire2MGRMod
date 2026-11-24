@@ -13,7 +13,7 @@ namespace MGRMod.Cards;
 public sealed class SpringStorm : MgrCard
 {
     public override IEnumerable<CardKeyword> CanonicalKeywords =>
-        base.CanonicalKeywords.Concat([CardKeyword.Exhaust]);
+        base.CanonicalKeywords.Concat([CardKeyword.Retain, CardKeyword.Exhaust]);
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [

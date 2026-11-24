@@ -1,4 +1,5 @@
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Models;
 using MGRMod.Settings;
 using STS2RitsuLib.Audio;
 
@@ -6,8 +7,11 @@ namespace MGRMod.Characters;
 
 internal static class MgrAudio
 {
+    private static readonly AsyncLocal<AttackNoteImpactScope?> AttackNoteImpact = new();
+
     // Shared linear gain for every MGR event except character selection.
     internal const float EventVolumeGain = 1.8f;
+    internal const float AttackNoteImpactVolume = 0.75f;
 
     // Linear gain applied only when MGR is selected on a character screen.
     // This is independent from EventVolumeGain so the UI sound can be tuned
@@ -57,6 +61,13 @@ internal static class MgrAudio
     // from the setting whose scope is note generation and Chord triggering.
     internal static void PlayNoteChannelCue(float volume = 1.4f) =>
         PlayEvent(NoteChannelSfx, volume);
+
+    internal static IDisposable BeginAttackNoteImpact(MonsterModel? monster) =>
+        new AttackNoteImpactScope(monster);
+
+    internal static bool IsAttackNoteImpactSound(string sfx) =>
+        AttackNoteImpact.Value is { Active: true } scope &&
+        (sfx == "event:/sfx/block_hit" || sfx == scope.DamageSfx || sfx == scope.HurtSfx);
 
     /// <summary>
     /// Starts the writing ambience used while Imagine/Create owns its grayscale
@@ -131,5 +142,28 @@ internal static class MgrAudio
         // GUID mapping patch resolves this mod-bank event before the native
         // strings bank is queried.
         SfxCmd.Play(eventPath, volume);
+    }
+
+    private sealed class AttackNoteImpactScope : IDisposable
+    {
+        private readonly AttackNoteImpactScope? _parent = AttackNoteImpact.Value;
+
+        internal AttackNoteImpactScope(MonsterModel? monster)
+        {
+            DamageSfx = monster?.TakeDamageSfx;
+            HurtSfx = monster is { HasHurtSfx: true } ? monster.HurtSfx : null;
+            AttackNoteImpact.Value = this;
+        }
+
+        internal string? DamageSfx { get; }
+        internal string? HurtSfx { get; }
+        internal bool Active { get; private set; } = true;
+
+        public void Dispose()
+        {
+            Active = false;
+            if (ReferenceEquals(AttackNoteImpact.Value, this))
+                AttackNoteImpact.Value = _parent;
+        }
     }
 }

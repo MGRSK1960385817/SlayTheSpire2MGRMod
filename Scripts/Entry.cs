@@ -37,6 +37,7 @@ public partial class Entry
 
         _runtimePatcher ??= RitsuLibFramework.CreatePatcher(ModId, "runtime", "runtime integration");
         _runtimePatcher.RegisterPatch<MgrAudioVolumePatch>();
+        _runtimePatcher.RegisterPatch<MgrAttackNoteImpactSoundPatch>();
         _runtimePatcher.RegisterPatch<MgrPerformanceDescriptionPatch>();
         _runtimePatcher.RegisterPatch<MgrCombatRelicPreviewPatch>();
         _runtimePatcher.RegisterPatch<MgrPerformancePowerCardVfxPatch>();

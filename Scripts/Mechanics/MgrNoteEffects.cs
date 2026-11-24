@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
+using MGRMod.Characters;
 using MGRMod.Powers;
 using MGRMod.Compatibility;
 using MGRMod.Relics;
@@ -287,8 +288,17 @@ public static class MgrNoteEffects
                 if (target is null)
                     return;
 
+                await MgrAttackNoteVfx.PlayToImpact(player, target, forte, fastPresentation);
+                if (!ReferenceEquals(owner.CombatState, combatState) ||
+                    MgrNoteSystem.ShouldStopNoteSequence(player) ||
+                    !combatState.HittableEnemies.Contains(target))
+                {
+                    return;
+                }
+
                 // STS1 used THORNS damage: note damage is deliberately unpowered and
                 // is not attributed to the card that completed the chord.
+                using (MgrAudio.BeginAttackNoteImpact(target.IsMonster ? target.Monster : null))
                 using (MgrRunTelemetryAccumulator.BeginNoteDamage())
                 {
                     await MgrCrossVersionApi.Damage(
