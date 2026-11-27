@@ -30,7 +30,8 @@ public static class Bootstrap
             string loaderDirectory = Path.GetDirectoryName(
                 typeof(Bootstrap).Assembly.Location) ??
                 throw new InvalidOperationException("Could not resolve the MGR loader directory.");
-            VariantEntry variant = SelectVariant(loaderDirectory);
+            string? hostVersionLabel = HostVersionLabel();
+            VariantEntry variant = SelectVariant(loaderDirectory, hostVersionLabel);
             string payloadPath = ResolvePayloadPath(loaderDirectory, variant);
             VerifyHash(payloadPath, variant.Sha256);
 
@@ -39,7 +40,7 @@ public static class Bootstrap
             Assembly payload = context.LoadFromAssemblyPath(payloadPath);
             AssociateAssemblyWithMod(payload);
             InvokePayloadInitializer(payload);
-            GD.Print($"[MGRMod.Loader] Loaded native {variant.CompatTarget} payload for host {HostVersionLabel() ?? "unknown"}.");
+            GD.Print($"[MGRMod.Loader] Loaded native {variant.CompatTarget} payload for host {hostVersionLabel ?? "unknown"}.");
         }
         catch (Exception exception)
         {
@@ -47,7 +48,7 @@ public static class Bootstrap
         }
     }
 
-    private static VariantEntry SelectVariant(string loaderDirectory)
+    private static VariantEntry SelectVariant(string loaderDirectory, string? hostVersionLabel)
     {
         string manifestPath = Path.Combine(loaderDirectory, ManifestFileName);
         VariantManifest manifest = JsonSerializer.Deserialize<VariantManifest>(
@@ -66,9 +67,9 @@ public static class Bootstrap
         if (candidates.Count == 0)
             throw new InvalidDataException("The MGR variant manifest contains no variants.");
 
-        Version? host = HostVersion();
-        if (host is null)
+        if (hostVersionLabel is null || !TryParseVersion(hostVersionLabel, out Version host))
             return candidates[^1].Entry;
+
         return candidates.LastOrDefault(candidate => candidate.Version <= host).Entry ??
             candidates[0].Entry;
     }
@@ -103,14 +104,6 @@ public static class Bootstrap
             File.ReadAllBytes(payloadPath)));
         if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {payloadPath}.");
-    }
-
-    private static Version? HostVersion()
-    {
-        string? label = HostVersionLabel();
-        return label is not null && TryParseVersion(label, out Version version)
-            ? version
-            : null;
     }
 
     private static string? HostVersionLabel()
@@ -167,7 +160,16 @@ public static class Bootstrap
         int suffix = value.IndexOfAny(['-', '+']);
         if (suffix >= 0)
             value = value[..suffix];
-        return Version.TryParse(value, out version!);
+        // STS2 minor-version shorthand, e.g. "114", means v0.114.0.
+        if (!value.Contains('.'))
+            value = $"0.{value}";
+        if (!Version.TryParse(value, out version!))
+            return false;
+
+        // System.Version sorts a missing build component below zero.
+        if (version.Build < 0)
+            version = new Version(version.Major, version.Minor, 0);
+        return true;
     }
 
     private static void AssociateAssemblyWithMod(Assembly payload)

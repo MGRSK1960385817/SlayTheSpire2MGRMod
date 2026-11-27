@@ -26,11 +26,11 @@
     <V107Sts2DataDir Condition="'$(V107Sts2DataDir)' == ''">$(MSBuildProjectDirectory)\..\.tools\sts2_v107.1_original_refs</V107Sts2DataDir>
     <V111Sts2DataDir Condition="'$(V111Sts2DataDir)' == ''">$(MSBuildProjectDirectory)\..\.tools\sts2_v111.0_original_refs</V111Sts2DataDir>
     <V113Sts2DataDir Condition="'$(V113Sts2DataDir)' == ''">$(MSBuildProjectDirectory)\..\.tools\sts2_v113.0_original_refs</V113Sts2DataDir>
-    <RitsuLibReferenceRoot Condition="'$(RitsuLibReferenceRoot)' == ''">$(MSBuildProjectDirectory)\..\.tools\ritsulib_v0.6.12_refs</RitsuLibReferenceRoot>
+    <V114Sts2DataDir Condition="'$(V114Sts2DataDir)' == ''">$(MSBuildProjectDirectory)\..\.tools\sts2_v114.0_original_refs</V114Sts2DataDir>
+    <RitsuLibReferenceRoot Condition="'$(RitsuLibReferenceRoot)' == ''">$(MSBuildProjectDirectory)\..\.tools\ritsulib_v0.6.16_refs</RitsuLibReferenceRoot>
     <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2Dir)\data_sts2_windows_x86_64</Sts2DataDir>
-    <!-- The outer build is the v0.113 payload. The post-build bundler performs
-         isolated v0.113 and v0.111 builds against the archived references. -->
-    <Sts2DataDir Condition="'$(BuildCrossVersionBundle)' == 'true'">$(V113Sts2DataDir)</Sts2DataDir>
+    <!-- The outer build and isolated payload builds use archived references. -->
+    <Sts2DataDir Condition="'$(BuildCrossVersionBundle)' == 'true'">$(V114Sts2DataDir)</Sts2DataDir>
     <!-- RitsuLib is installed through Steam Workshop. Keep the NuGet package
          as a compile-time dependency without creating a duplicate local mod. -->
     <RitsuLibAutoCopy>false</RitsuLibAutoCopy>
@@ -41,8 +41,8 @@
     <CrossVersionBundleOutputDir Condition="'$(CrossVersionBundleOutputDir)' == '' and '$(CopyModOnBuild)' != 'false'">$(ModOutputDir)</CrossVersionBundleOutputDir>
     <CrossVersionBundleOutputDir Condition="'$(CrossVersionBundleOutputDir)' == ''">$(MSBuildProjectDirectory)\.artifacts\MGRMod-cross-version</CrossVersionBundleOutputDir>
     <ModPckPath>$(CrossVersionBundleOutputDir)\$(MSBuildProjectName).pck</ModPckPath>
-    <Sts2CompatTarget Condition="'$(Sts2CompatTarget)' == ''">0.113.0</Sts2CompatTarget>
-    <Sts2CompatTarget Condition="'$(BuildCrossVersionBundle)' == 'true'">0.113.0</Sts2CompatTarget>
+    <Sts2CompatTarget Condition="'$(Sts2CompatTarget)' == ''">0.114.0</Sts2CompatTarget>
+    <Sts2CompatTarget Condition="'$(BuildCrossVersionBundle)' == 'true'">0.114.0</Sts2CompatTarget>
     <DefineConstants Condition="'$(Sts2CompatTarget)' == '0.107.1'">$(DefineConstants);STS2_V107</DefineConstants>
     <DefineConstants Condition="'$(Sts2CompatTarget)' == '0.111.0'">$(DefineConstants);STS2_V111</DefineConstants>
   </PropertyGroup>
@@ -83,9 +83,9 @@
 
   <Target Name="ValidateSts2GameInstall" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(Sts2DataDir)\sts2.dll')" Text="Could not find sts2.dll. Copy local.props.template to local.props and set Sts2Dir." />
-    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\compat\$(Sts2CompatTarget)\STS2-RitsuLib.dll')" Text="Could not find RitsuLib 0.6.12 references for STS2 $(Sts2CompatTarget) at $(RitsuLibReferenceRoot)." />
-    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\compat\$(Sts2CompatTarget)\STS2-RitsuLib.Runtime.dll')" Text="Could not find RitsuLib Runtime 0.6.12 references for STS2 $(Sts2CompatTarget) at $(RitsuLibReferenceRoot)." />
-    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\shared\STS2-RitsuLib.Shared.dll')" Text="Could not find shared RitsuLib 0.6.12 references at $(RitsuLibReferenceRoot)." />
+    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\compat\$(Sts2CompatTarget)\STS2-RitsuLib.dll')" Text="Could not find RitsuLib references for STS2 $(Sts2CompatTarget) at $(RitsuLibReferenceRoot)." />
+    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\compat\$(Sts2CompatTarget)\STS2-RitsuLib.Runtime.dll')" Text="Could not find RitsuLib Runtime references for STS2 $(Sts2CompatTarget) at $(RitsuLibReferenceRoot)." />
+    <Error Condition="!Exists('$(RitsuLibReferenceRoot)\shared\STS2-RitsuLib.Shared.dll')" Text="Could not find shared RitsuLib references at $(RitsuLibReferenceRoot)." />
   </Target>
 
   <Target Name="CopyMod" AfterTargets="Build"
@@ -118,8 +118,10 @@
            Text="Could not find the archived v0.111.0 sts2.dll at $(V111Sts2DataDir)." />
     <Error Condition="!Exists('$(V113Sts2DataDir)\sts2.dll')"
            Text="Could not find the archived v0.113.0 sts2.dll at $(V113Sts2DataDir)." />
+    <Error Condition="!Exists('$(V114Sts2DataDir)\sts2.dll')"
+           Text="Could not find the archived v0.114.0 sts2.dll at $(V114Sts2DataDir)." />
     <Error Condition="!Exists('$(ModPckPath)')"
            Text="Could not find MGRMod.pck at $(ModPckPath). Enable PCK export or provide an existing pack." />
-    <Exec Command="&quot;$(PowerShellExe)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\tools\Build-MgrVariantBundle.ps1&quot; -V107DataDir &quot;$(V107Sts2DataDir)&quot; -V111DataDir &quot;$(V111Sts2DataDir)&quot; -V113DataDir &quot;$(V113Sts2DataDir)&quot; -RitsuLibReferenceRoot &quot;$(RitsuLibReferenceRoot)&quot; -PckPath &quot;$(ModPckPath)&quot; -OutputDir &quot;$(CrossVersionBundleOutputDir)&quot; -Configuration $(Configuration)" />
+    <Exec Command="&quot;$(PowerShellExe)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\tools\Build-MgrVariantBundle.ps1&quot; -V107DataDir &quot;$(V107Sts2DataDir)&quot; -V111DataDir &quot;$(V111Sts2DataDir)&quot; -V113DataDir &quot;$(V113Sts2DataDir)&quot; -V114DataDir &quot;$(V114Sts2DataDir)&quot; -RitsuLibReferenceRoot &quot;$(RitsuLibReferenceRoot)&quot; -PckPath &quot;$(ModPckPath)&quot; -OutputDir &quot;$(CrossVersionBundleOutputDir)&quot; -Configuration $(Configuration)" />
   </Target>
 </Project>

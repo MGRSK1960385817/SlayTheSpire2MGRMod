@@ -10,6 +10,9 @@ param(
     [string]$V113DataDir,
 
     [Parameter(Mandatory)]
+    [string]$V114DataDir,
+
+    [Parameter(Mandatory)]
     [string]$RitsuLibReferenceRoot,
 
     [string]$PckPath,
@@ -115,6 +118,13 @@ $outputRoot = [System.IO.Path]::GetFullPath($OutputDir)
 $v107Dir = [System.IO.Path]::GetFullPath($V107DataDir)
 $v111Dir = [System.IO.Path]::GetFullPath($V111DataDir)
 $v113Dir = [System.IO.Path]::GetFullPath($V113DataDir)
+$v114Dir = [System.IO.Path]::GetFullPath($V114DataDir)
+$targets = [ordered]@{
+    '0.107.1' = $v107Dir
+    '0.111.0' = $v111Dir
+    '0.113.0' = $v113Dir
+    '0.114.0' = $v114Dir
+}
 $ritsuLibRoot = [System.IO.Path]::GetFullPath($RitsuLibReferenceRoot)
 $pckFullPath = [System.IO.Path]::GetFullPath($PckPath)
 
@@ -126,16 +136,19 @@ $pckParent = Split-Path -Parent $pckFullPath
 $pckLeaf = Split-Path -Leaf $pckFullPath
 [void](Set-ExactChildName $pckParent $pckLeaf 'File')
 
-foreach ($dataDir in @($v107Dir, $v111Dir, $v113Dir)) {
+foreach ($compatTarget in $targets.Keys) {
+    $dataDir = $targets[$compatTarget]
     if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'sts2.dll'))) {
         throw "Missing sts2.dll in compatibility reference directory: $dataDir"
     }
-}
-foreach ($compatTarget in @('0.107.1', '0.111.0', '0.113.0')) {
+    $releaseInfo = Get-Content -LiteralPath (Join-Path $dataDir 'release_info.json') -Raw | ConvertFrom-Json
+    if ($releaseInfo.version -ne "v$compatTarget") {
+        throw "Expected STS2 v$compatTarget in $dataDir, found $($releaseInfo.version)."
+    }
     foreach ($assemblyName in @('STS2-RitsuLib.dll', 'STS2-RitsuLib.Runtime.dll')) {
         $referencePath = Join-Path $ritsuLibRoot "compat\$compatTarget\$assemblyName"
         if (-not (Test-Path -LiteralPath $referencePath)) {
-            throw "Missing RitsuLib 0.6.12 reference: $referencePath"
+            throw "Missing RitsuLib reference: $referencePath"
         }
     }
 }
@@ -144,9 +157,9 @@ if (-not (Test-Path -LiteralPath $pckFullPath)) {
 }
 
 [void](New-Item -ItemType Directory -Path $outputRoot -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $outputRoot 'lib\0.107.1') -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $outputRoot 'lib\0.111.0') -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $outputRoot 'lib\0.113.0') -Force)
+foreach ($compatTarget in $targets.Keys) {
+    [void](New-Item -ItemType Directory -Path (Join-Path $outputRoot "lib\$compatTarget") -Force)
+}
 
 function Build-Payload {
     param(
@@ -177,9 +190,10 @@ function Build-Payload {
 
 # Build newest first so each payload is copied before the next isolated build
 # replaces Godot's shared temporary output.
-$payload113 = Build-Payload -CompatTarget '0.113.0' -DataDir $v113Dir
-$payload111 = Build-Payload -CompatTarget '0.111.0' -DataDir $v111Dir
-$payload107 = Build-Payload -CompatTarget '0.107.1' -DataDir $v107Dir
+$payloads = @{}
+foreach ($compatTarget in ($targets.Keys | Sort-Object { [version]$_ } -Descending)) {
+    $payloads[$compatTarget] = Build-Payload -CompatTarget $compatTarget -DataDir $targets[$compatTarget]
+}
 
 & dotnet build (Join-Path $repoRoot 'Loader\MGRMod.Loader.csproj') `
     -c $Configuration `
@@ -198,31 +212,16 @@ if (-not $pckFullPath.Equals(
     Copy-Item -LiteralPath $pckFullPath -Destination $pckDestination -Force
 }
 
-$hash107 = Get-Sha256Hex -LiteralPath $payload107
-$hash111 = Get-Sha256Hex -LiteralPath $payload111
-$hash113 = Get-Sha256Hex -LiteralPath $payload113
 $variantManifest = [ordered]@{
     schema = 1
-    variants = @(
+    variants = @(foreach ($compatTarget in $targets.Keys) {
         [ordered]@{
-            compatTarget = '0.107.1'
-            directory = 'lib/0.107.1'
+            compatTarget = $compatTarget
+            directory = "lib/$compatTarget"
             assembly = 'MGRMod.dll'
-            sha256 = $hash107
-        },
-        [ordered]@{
-            compatTarget = '0.111.0'
-            directory = 'lib/0.111.0'
-            assembly = 'MGRMod.dll'
-            sha256 = $hash111
-        },
-        [ordered]@{
-            compatTarget = '0.113.0'
-            directory = 'lib/0.113.0'
-            assembly = 'MGRMod.dll'
-            sha256 = $hash113
+            sha256 = Get-Sha256Hex -LiteralPath $payloads[$compatTarget]
         }
-    )
+    })
 }
 $manifestJson = $variantManifest | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText(
@@ -238,10 +237,7 @@ foreach ($entry in @(
     @($outputRoot, 'MGRMod.json', 'File'),
     @($outputRoot, 'MGRMod.pck', 'File'),
     @($outputRoot, 'mgrmod-variants.manifest', 'File'),
-    @($outputRoot, 'lib', 'Directory'),
-    @((Join-Path $outputRoot 'lib\0.107.1'), 'MGRMod.dll', 'File'),
-    @((Join-Path $outputRoot 'lib\0.111.0'), 'MGRMod.dll', 'File'),
-    @((Join-Path $outputRoot 'lib\0.113.0'), 'MGRMod.dll', 'File')
+    @($outputRoot, 'lib', 'Directory')
 )) {
     if (-not (Set-ExactChildName $entry[0] $entry[1] $entry[2])) {
         throw "Missing release entry after bundle build: $($entry[0])\$($entry[1])"
@@ -250,18 +246,22 @@ foreach ($entry in @(
 
 $loaderIdentity = [System.Reflection.AssemblyName]::GetAssemblyName(
     (Join-Path $outputRoot 'MGRMod.dll')).Name
-$payload107Identity = [System.Reflection.AssemblyName]::GetAssemblyName($payload107).Name
-$payload111Identity = [System.Reflection.AssemblyName]::GetAssemblyName($payload111).Name
-$payload113Identity = [System.Reflection.AssemblyName]::GetAssemblyName($payload113).Name
-if ($loaderIdentity -ne 'MGRMod.Loader' -or
-    $payload107Identity -ne 'MGRMod' -or
-    $payload111Identity -ne 'MGRMod' -or
-    $payload113Identity -ne 'MGRMod') {
-    throw "Unexpected assembly identities: loader=$loaderIdentity, v107=$payload107Identity, v111=$payload111Identity, v113=$payload113Identity"
+if ($loaderIdentity -ne 'MGRMod.Loader') {
+    throw "Unexpected loader assembly identity: $loaderIdentity"
+}
+foreach ($compatTarget in $targets.Keys) {
+    $payloadDirectory = Split-Path -Parent $payloads[$compatTarget]
+    if (-not (Set-ExactChildName $payloadDirectory 'MGRMod.dll' 'File')) {
+        throw "Missing release payload for v$compatTarget in $payloadDirectory"
+    }
+    $identity = [System.Reflection.AssemblyName]::GetAssemblyName($payloads[$compatTarget]).Name
+    if ($identity -ne 'MGRMod') {
+        throw "Unexpected v$compatTarget payload assembly identity: $identity"
+    }
 }
 
 Write-Host "MGR cross-version bundle prepared: $outputRoot"
 Write-Host "  Loader:  MGRMod.Loader"
-Write-Host "  v0.107:  $hash107"
-Write-Host "  v0.111:  $hash111"
-Write-Host "  v0.113:  $hash113"
+foreach ($variant in $variantManifest.variants) {
+    Write-Host "  v$($variant.compatTarget): $($variant.sha256)"
+}

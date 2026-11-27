@@ -9,33 +9,36 @@ MGR的长期目标仍是只支持两个游戏渠道：
 
 不为已经过期的中间测试版继续分发 payload。旧游戏程序集仍可保存在本地 `.tools/` 归档中，用于回归、定位和重新构建，但不会让创意工坊包无限增长。
 
-但2026-11-13存在临时渠道歧义：Steam `public`实际仍下发v0.107.1，更新公告写作v0.111.0，`public-beta`则为v0.113.0。因此当前发布候选同时携带三份payload，覆盖`v0.107.1`、`v0.111.0`与`v0.113.0`；等public渠道实际升级且玩家不再需要旧版后，再恢复只保留两个目标。接口差异分别见[`STS2_v0.107.1-v0.111接口变化与MGR兼容方案.md`](STS2_v0.107.1-v0.111接口变化与MGR兼容方案.md)和[`STS2_v0.111.0-v0.113.0接口变化与MGR兼容方案.md`](STS2_v0.111.0-v0.113.0接口变化与MGR兼容方案.md)。
+2026-11-13 的 Steam 渠道差异促成了三个目标。按 2026-11-27 的维护决定，现行构建保留 `v0.107.1`、`v0.111.0`、`v0.113.0`，并追加测试版 `v0.114.0`。接口差异见 [v0.107.1 到 v0.111](STS2_v0.107.1-v0.111接口变化与MGR兼容方案.md)、[v0.111.0 到 v0.113.0](STS2_v0.111.0-v0.113.0接口变化与MGR兼容方案.md)和 [v0.114.0 接口审计](../records/STS2_v0.114.0接口审计与兼容记录.md)。
 
 ## 二、最终发布结构
 
 ```text
 MGRMod.dll                         # 稳定启动器，程序集身份 MGRMod.Loader
 MGRMod.json                        # 模组清单，运行依赖只有 RitsuLib
-MGRMod.pck                         # 三个游戏版本共享的资源
+MGRMod.pck                         # 四个游戏版本共享的资源
 mgrmod-variants.manifest           # payload 版本、相对路径与 SHA-256
 lib/0.107.1/MGRMod.dll             # 当前Steam public原生payload
 lib/0.111.0/MGRMod.dll             # 公告版本原生payload
-lib/0.113.0/MGRMod.dll             # 当前Steam public-beta原生payload
+lib/0.113.0/MGRMod.dll             # 前一测试版原生载荷
+lib/0.114.0/MGRMod.dll             # 当前测试版原生载荷
 ```
 
-上述名称的大小写属于发布协议的一部分。三个目标版本的原版加载器都会根据清单`id = MGRMod`精确拼接`MGRMod.dll`与`MGRMod.pck`；在Linux等大小写敏感环境中，`mgrmod.pck`不能替代`MGRMod.pck`。顶层本地ZIP统一使用`MGRMod/`根目录。`mgrmod-variants.manifest`与`lib/`则是启动器既定的小写名称，不应改成大写。
+上述名称的大小写属于发布协议的一部分。四个目标版本的原版加载器都会根据清单`id = MGRMod`精确拼接`MGRMod.dll`与`MGRMod.pck`；在Linux等大小写敏感环境中，`mgrmod.pck`不能替代`MGRMod.pck`。顶层本地ZIP统一使用`MGRMod/`根目录。`mgrmod-variants.manifest`与`lib/`则是启动器既定的小写名称，不应改成大写。
 
-Windows会把仅大小写不同的路径视为同一路径，并在覆盖旧文件时保留原目录项拼写。`Build-MgrVariantBundle.ps1`因此会在写入后通过临时中间名强制归一化顶层目录、PCK、DLL、JSON、manifest、`lib`与三份payload的实际名称；工坊准备脚本和本地ZIP脚本使用大小写敏感的七文件清单检查，防止旧的`mods/mgrmod/mgrmod.pck`再次混入发布包。
+Windows会把仅大小写不同的路径视为同一路径，并在覆盖旧文件时保留原目录项拼写。`Build-MgrVariantBundle.ps1`因此会在写入后通过临时中间名强制归一化顶层目录、PCK、DLL、JSON、manifest、`lib`与四份payload的实际名称；工坊准备脚本和本地ZIP脚本使用大小写敏感的八文件清单检查，防止旧的`mods/mgrmod/mgrmod.pck`再次混入发布包。
 
-启动器从游戏根目录的 `release_info.json` 读取版本，在清单中选择不高于宿主版本的最高目标，校验 SHA-256 后把 payload 载入同一个 `AssemblyLoadContext`，关联回 MGR 的 Mod 记录并调用 `MGRMod.Entry.Initialize()`。
+启动器从游戏根目录的 `release_info.json` 读取版本。版本按数字分段比较，`111` 和 `v0.111` 都按 `v0.111.0` 比较。清单有同版本载荷时直接选中，否则选不高于游戏版本的最高目标，例如 `v0.115.0 → v0.114.0`、`v0.112.0 → v0.111.0`。无法读取版本时尝试最高目标，低于清单最低目标时尝试最低目标。选定后校验 SHA-256，再把载荷载入同一个 `AssemblyLoadContext`，关联回 MGR 的 Mod 记录并调用 `MGRMod.Entry.Initialize()`。
 
-启动器和payload使用不同程序集身份，避免顶层`MGRMod.dll`与真实主体发生同名装载冲突。资源PCK由三份payload共享；只有游戏API、RitsuLib ABI或版本特有行为需要进入DLL分支。
+向下回退用于复用接口仍兼容的旧载荷。若新版游戏改变了 MGR 或 RitsuLib 依赖的接口，仍需核对并适配。
+
+启动器和payload使用不同程序集身份，避免顶层`MGRMod.dll`与真实主体发生同名装载冲突。资源PCK由四份payload共享；只有游戏API、RitsuLib ABI或版本特有行为需要进入DLL分支。
 
 ## 三、为什么不依赖或内嵌 CVC
 
-CVC的核心价值是用Mono.Cecil在加载前扫描任意模组，把失效的类型、字段、方法、参数、返回值、Harmony目标和override重定向到当前游戏API。它适合处理大量来源不明的第三方模组，但MGR当前只维护三个明确目标。
+CVC的核心价值是用Mono.Cecil在加载前扫描任意模组，把失效的类型、字段、方法、参数、返回值、Harmony目标和override重定向到当前游戏API。它适合处理大量来源不明的第三方模组，但MGR当前只维护四个明确目标。
 
-MGR吸收了“先加载稳定引导层，再处理版本主体”的思路，但没有复制CVC的通用重写器、缓存、报告、stand-in类型和Mono.Cecil运行时依赖。针对三个明确版本分别原生编译具有以下优点：
+MGR吸收了“先加载稳定引导层，再处理版本主体”的思路，但没有复制CVC的通用重写器、缓存、报告、stand-in类型和Mono.Cecil运行时依赖。针对四个明确版本分别原生编译具有以下优点：
 
 - override 与 Hook 使用真实签名，不依赖运行时复活；
 - 编译阶段即可发现大部分 ABI 错误；
@@ -49,7 +52,7 @@ MGR吸收了“先加载稳定引导层，再处理版本主体”的思路，�
 
 ### 1. 条件编译
 
-无法共享的虚方法、override、Hook和强类型返回值在`MGRMod.csproj`中按`Sts2CompatTarget`定义版本常量：v0.107.1使用`STS2_V107`，v0.111.0使用`STS2_V111`，未定义二者时编译v0.113.0载荷。
+无法共享的虚方法、override、Hook和强类型返回值在`MGRMod.csproj`中按`Sts2CompatTarget`定义版本常量：v0.107.1使用`STS2_V107`，v0.111.0使用`STS2_V111`，v0.113.0 和 v0.114.0 共用新版源码分支。
 
 本轮典型命中包括：
 
@@ -80,23 +83,24 @@ MGR吸收了“先加载稳定引导层，再处理版本主体”的思路，�
 
 ## 五、当前构建与归档
 
-当前三套原始游戏引用分别保存在：
+当前四套原始游戏引用分别保存在：
 
 ```text
 <工作区根目录>/.tools/sts2_v107.1_original_refs
 <工作区根目录>/.tools/sts2_v111.0_original_refs
 <工作区根目录>/.tools/sts2_v113.0_original_refs
+<工作区根目录>/.tools/sts2_v114.0_original_refs
 ```
 
-每套都包含`sts2.dll`、`GodotSharp.dll`、`0Harmony.dll`、`Steamworks.NET.dll`、`release_info.json`和`SHA256SUMS.txt`。三版commit依次为`59260271`、`41cef1ea`、`16ac0fe3`。RitsuLib 0.6.12的三版运行时引用固定在`<工作区根目录>/.tools/ritsulib_v0.6.12_refs`，文件哈希与Steam工坊变体manifest一致。普通构建只读取这些固定归档，不随当前Steam分支改变。
+每套都包含 `sts2.dll`、`GodotSharp.dll`、`0Harmony.dll`、`Steamworks.NET.dll`、`release_info.json` 和 `SHA256SUMS.txt`。四版 commit 依次为 `59260271`、`41cef1ea`、`16ac0fe3`、`a7b9a9c0`。RitsuLib 引用取自[官方 0.6.16 variant-pack](https://github.com/BAKAOLC/STS2-RitsuLib/releases/tag/v0.6.16)，保存在 `<工作区根目录>/.tools/ritsulib_v0.6.16_refs`，并按其 manifest 校验。普通构建使用固定归档。
 
-现在直接执行一次普通构建即可生成和部署整套三版本模组：
+现在直接执行一次普通构建即可生成和部署整套四版本模组：
 
 ```powershell
 dotnet build MGRMod.csproj -c Release
 ```
 
-主项目会依次完成共享PCK、v0.113.0、v0.111.0、v0.107.1三份payload、稳定启动器和带SHA-256的manifest，最终目录就是“最终发布结构”所列七个文件。内层payload构建会传入`BuildCrossVersionBundle=false`，避免再次触发外层打包。设置`/p:CopyModOnBuild=false`时仍会构建完整包，但输出改为`.artifacts/MGRMod-cross-version/`，不会写入游戏模组目录。
+主项目会依次完成共享PCK、v0.114.0、v0.113.0、v0.111.0、v0.107.1四份payload、稳定启动器和带SHA-256的manifest，最终目录就是“最终发布结构”所列八个文件。内层payload构建会传入`BuildCrossVersionBundle=false`，避免再次触发外层打包。设置`/p:CopyModOnBuild=false`时仍会构建完整包，但输出改为`.artifacts/MGRMod-cross-version/`，不会写入游戏模组目录。
 
 外层MSBuild会优先使用通过MSIX/winget安装的`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`，其次使用MSI安装的`%ProgramFiles%\PowerShell\7\pwsh.exe`，两者都不存在时自动回退到Windows自带的`powershell.exe`。若维护者需要指定其他可执行文件，可通过`/p:PowerShellExe="<路径>"`显式覆盖。不能只依赖PATH中的裸`pwsh`命令，因为Codex桌面版可能只在自己的私有运行环境中提供它，普通用户终端会以退出代码9009报告“找不到命令”。
 
@@ -113,9 +117,9 @@ dotnet build MGRMod.csproj -c Release `
 
 `Sts2CompatTarget`必须与`Sts2DataDir`属于同一个游戏版本。若v0.113 DLL配上`0.111.0`，编译器会错误启用`STS2_V111`，遗物准入等override会集中报`CS0115`；这不是多处源码同时损坏，而是目标与引用不匹配。
 
-底层工作仍由`tools/Build-MgrVariantBundle.ps1`完成；`MGRMod.csproj`已把它接入默认构建。`MGRWorkshop/Prepare-Workshop.ps1`也只调用一次普通三版本构建，然后检查发布目录和哈希，不再重复构建payload。准备脚本只刷新本地发布目录，不会联系Steam。
+底层工作仍由`tools/Build-MgrVariantBundle.ps1`完成；`MGRMod.csproj`已把它接入默认构建。`MGRWorkshop/Prepare-Workshop.ps1`也只调用一次普通四版本构建，然后检查发布目录和哈希，不再重复构建payload。准备脚本只刷新本地发布目录，不会联系Steam。
 
-需要制作供手动安装的本地ZIP时，必须从干净的三版本bundle生成，不得直接压缩可能保留旧大小写的游戏`mods`目录：
+需要制作供手动安装的本地ZIP时，必须从干净的四版本bundle生成，不得直接压缩可能保留旧大小写的游戏`mods`目录：
 
 ```powershell
 pwsh -NoProfile -File tools/Package-MgrLocalZip.ps1 `
@@ -123,7 +127,7 @@ pwsh -NoProfile -File tools/Package-MgrLocalZip.ps1 `
   -OutputZip "<输出目录>/MGRMod.zip"
 ```
 
-脚本会在独立临时目录中创建`MGRMod/`根目录，只复制七个规定文件，并在替换旧ZIP前检查内部入口的精确大小写。输出ZIP不包含日志、构建缓存、源码或其他文件，也不会联系Steam。
+脚本会在独立临时目录中创建`MGRMod/`根目录，只复制八个规定文件，并在替换旧ZIP前检查内部入口的精确大小写。输出ZIP不包含日志、构建缓存、源码或其他文件，也不会联系Steam。
 
 ## 六、游戏更新后的滚动流程
 
@@ -153,10 +157,10 @@ pwsh -NoProfile -File tools/Package-MgrLocalZip.ps1 `
 
 静态和构建检查至少包括：
 
-- 三个payload分别针对原始目标程序集和RitsuLib 0.6.12对应变体编译；
-- 启动器的`sts2`成员引用在三端都可解析；
+- 四个payload分别针对原始目标程序集和RitsuLib 0.6.16对应变体编译；
+- 启动器的`sts2`成员引用在四端都可解析；
 - 顶层程序集身份为 `MGRMod.Loader`，payload 为 `MGRMod`；
-- manifest哈希与三个payload完全一致；
+- manifest哈希与四个payload完全一致；
 - payload 不引用 CVC 或 Mono.Cecil；
 - PCK 不包含 Loader、工具、构建缓存或本地引用归档；
 - `docs/tools/Validate-MgrContent.ps1 -WarningsAsErrors` 通过。
@@ -183,7 +187,7 @@ pwsh -NoProfile -File tools/Package-MgrLocalZip.ps1 `
 
 ## 八、本次工作的可复用结论
 
-- 只为真实ABI世代创建payload，不为每个小版本机械新增目录；通常只滚动保留两个玩家实际使用的渠道，但渠道公告与实际分支冲突时可临时保留第三份载荷。
+- 只为真实ABI世代创建payload，不为每个小版本机械新增目录；通常只滚动保留两个玩家实际使用的渠道，但渠道公告与实际分支冲突时可临时保留第四份载荷。
 - 旧版引用必须在 Steam 更新前保存；公开化后的缓存只能用于接口编译，原始 DLL 才是可靠归档。
 - 稳定启动器只依赖两端共同存在的 API，版本特有逻辑全部留在 payload。
 - 版本号判断、payload 路径和哈希都由 manifest 驱动；原始创意工坊文件不需要在玩家机器上改写。

@@ -1,6 +1,6 @@
 # MGR Steam 创意工坊更新与发布操作指南
 
-本文供维护者和 Codex 执行 MGRMod 的 Steam 创意工坊更新。它覆盖四类操作：十语言标题、十语言简介、Steam 更新说明（Change Note）以及最新三版本游戏包。工坊项目固定为 `3784531815`。
+本文供维护者和 Codex 执行 MGRMod 的 Steam 创意工坊更新。它覆盖四类操作：十语言标题、十语言简介、Steam 更新说明（Change Note）以及最新四版本游戏包。工坊项目固定为 `3784531815`。
 
 ## 一、最重要的发布边界
 
@@ -37,10 +37,12 @@ C:\Users\pc\.codex\projects\塔2模组
 - .NET SDK、PowerShell 7 和 Godot/.NET 构建环境可用；
 - `MGRWorkshop/mod_id.txt` 的内容为 `3784531815`；
 - `MGRWorkshop/image.png` 存在且小于 1 MiB；
-- 三套固定游戏引用存在：
+- 四套固定游戏引用存在：
   - `.tools/sts2_v107.1_original_refs`
   - `.tools/sts2_v111.0_original_refs`
   - `.tools/sts2_v113.0_original_refs`
+  - `.tools/sts2_v114.0_original_refs`
+- `.tools/ritsulib_v0.6.16_refs` 包含四个目标的 RitsuLib 引用和共享程序集；
 - 上传器存在于：
   - `uploader/artifacts/publish/ModUploader/release_win-x64/ModUploader.exe`
 
@@ -54,7 +56,7 @@ dotnet publish .\uploader\ModUploader.csproj `
   -o .\uploader\artifacts\publish\ModUploader\release_win-x64
 ```
 
-如果正式版或测试版游戏版本已经变化，不要继续机械使用上面的三个旧引用目录。先按 [`MGR双版本兼容维护手册.md`](MGR双版本兼容维护手册.md) 完成新版本归档、接口核查和三端实机验证，再更新构建目标。
+游戏渠道更新后，按[兼容维护手册](MGR双版本兼容维护手册.md)归档新引用、核查接口，再验证变体构建与客户端行为。
 
 ## 三、Codex 开始任务时的固定动作
 
@@ -235,7 +237,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3784531815&l=japanese
 
 把 `l=` 后面的值替换为十种 Steam API 语言代码即可。
 
-## 七、编译并打包最新三版本游戏包
+## 七、编译并打包最新四版本游戏包
 
 先确认当前工作区中所有会进入发布包的改动都允许发布，再执行：
 
@@ -243,17 +245,18 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3784531815&l=japanese
 pwsh -NoProfile -File .\MGRWorkshop\Prepare-Workshop.ps1 `
   -V107DataDir ".\.tools\sts2_v107.1_original_refs" `
   -V111DataDir ".\.tools\sts2_v111.0_original_refs" `
-  -V113DataDir ".\.tools\sts2_v113.0_original_refs"
+  -V113DataDir ".\.tools\sts2_v113.0_original_refs" `
+  -V114DataDir ".\.tools\sts2_v114.0_original_refs"
 ```
 
 该脚本会：
 
 1. 以 warnings-as-errors 运行内容登记校验；
 2. 构建共享 PCK；
-3. 分别构建 v0.107.1、v0.111.0 与 v0.113.0 payload；
+3. 分别构建 v0.107.1、v0.111.0、v0.113.0 与 v0.114.0 payload；
 4. 构建稳定 Loader；
 5. 刷新 `MGRWorkshop/content`；
-6. 检查发布目录只能包含七个规定文件；
+6. 检查发布目录只能包含八个规定文件；
 7. 生成 `MGRWorkshop/SHA256SUMS.txt`；
 8. 检查主预览图小于 1 MiB。
 
@@ -267,9 +270,10 @@ MGRWorkshop/content/mgrmod-variants.manifest
 MGRWorkshop/content/lib/0.107.1/MGRMod.dll
 MGRWorkshop/content/lib/0.111.0/MGRMod.dll
 MGRWorkshop/content/lib/0.113.0/MGRMod.dll
+MGRWorkshop/content/lib/0.114.0/MGRMod.dll
 ```
 
-构建日志必须是三个目标均 `0 个警告、0 个错误`。顶层 `MGRMod.dll` 的程序集身份应为 `MGRMod.Loader`，三份 payload 应为 `MGRMod`；manifest 中的 SHA-256 必须与实物一致。
+构建日志必须是四个目标均 `0 个警告、0 个错误`。顶层 `MGRMod.dll` 的程序集身份应为 `MGRMod.Loader`，四份 payload 应为 `MGRMod`；manifest 中的 SHA-256 必须与实物一致。
 
 构建后再次执行：
 
@@ -362,7 +366,7 @@ $beijing = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
 检查标准：
 
 - `Result` 为 `1`；
-- `FileSize` 等于本地 `MGRWorkshop/content` 七个文件的总大小；
+- `FileSize` 等于本地 `MGRWorkshop/content` 八个文件的总大小；
 - 内容上传后 `ContentHandle` 与 `time_updated` 应发生变化；
 - 英语标题仍然正确；
 - 元数据上传器已经逐语言验证十种标题与简介。
@@ -440,7 +444,7 @@ pwsh -NoProfile -File .\MGRWorkshop\Upload-LocalizedMetadata.ps1
 - 十语言简介以 schinese.txt 为语义源，直接翻译，卡牌/遗物名读取各语言游戏内正式名称；
 - 任何简介更新都必须同时提交十种原标题，使用 Upload-LocalizedMetadata.ps1；
 - 标题必须单行且不超过128 UTF-8字节，简介必须严格小于8000 UTF-8字节，俄语尽量控制在约7000字节；
-- 先运行 Prepare-Workshop.ps1 完成v0.107.1/v0.111.0/v0.113.0三版本构建、七文件清单和哈希校验；
+- 先运行 Prepare-Workshop.ps1 完成v0.107.1/v0.111.0/v0.113.0/v0.114.0四版本构建、八文件清单和哈希校验；
 - 只有我明确要求上传时，才运行 Steam 上传脚本；
 - 游戏包使用 Upload-ContentOnly.ps1。需要Steam更新说明时，仅通过 -ChangeNote 提交；没有要求就不要写；
 - 不修改标签、依赖、可见性、分支限制、主预览图或其他元数据；
